@@ -13,6 +13,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import albumentations as A
 from albumentations.pytorch import ToTensorV2
+from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
 
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
@@ -323,8 +324,14 @@ def compute_gradcam(model, name, image_rgb, img_size, device=DEVICE):
     last_err = None
     for target_layer in candidates:
         try:
-            cam = GradCAM(model=model, target_layers=[target_layer])
-            grayscale_cam = cam(input_tensor=tensor)[0]
+            with torch.no_grad():
+                output = model(tensor)
+                predicted_class = torch.argmax(output, dim=1).item()
+
+            targets = [ClassifierOutputTarget(predicted_class)]
+
+            grayscale_cam = cam(input_tensor=tensor, targets=targets)[0]
+            
             img_resized = cv2.resize(image_rgb, (img_size, img_size)) / 255.0
             overlay = show_cam_on_image(img_resized.astype(np.float32), grayscale_cam, use_rgb=True)
             return overlay
